@@ -202,12 +202,15 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if !auth {
 		// Not an authenticated opencode client: never wake anything for it.
-		if g.mgr.ready() {
-			g.proxy.ServeHTTP(w, r) // opencode serves its public assets / 401s
-			return
-		}
+		// Page loads always go to our login page (opencode's UI has none for
+		// a remote server); other requests (assets, ticket-authenticated
+		// terminal websockets) reach opencode only if it is already up.
 		if wantsHTML(r) {
 			http.Redirect(w, r, "/_ocgw/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+			return
+		}
+		if g.mgr.ready() {
+			g.proxy.ServeHTTP(w, r)
 			return
 		}
 		unauthorized(w)

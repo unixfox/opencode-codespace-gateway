@@ -37,13 +37,18 @@ and carries the proxied connections over it with yamux.
 ## Use
 
 ```sh
-# CLI / TUI
-OPENCODE_PASSWORD=<password> opencode --server https://opencode-codespace.unixfox.eu
-OPENCODE_PASSWORD=<password> opencode --server https://opencode-codespace.unixfox.eu -s <session-id>
-OPENCODE_PASSWORD=<password> opencode run --server https://opencode-codespace.unixfox.eu "fix the tests"
+export OPENCODE_PASSWORD=<password>   # or a session token
+U=https://opencode-codespace.unixfox.eu
+
+# TUI on a project that lives in the codespace
+opencode --server $U /workspaces/<repo>
+opencode --server $U -s <session-id>
+
+# one-shot (the CLI sends its *local* cwd as the location: it must exist in the codespace)
+cd /tmp && opencode run --server $U "fix the tests"
 
 # one-time pairing link for a browser/app (doesn't wake the codespace)
-OPENCODE_PASSWORD=<password> opencode pair --server https://opencode-codespace.unixfox.eu
+echo "$U/auth/connect/$(curl -s -XPOST -u opencode:$OPENCODE_PASSWORD $U/api/pair | jq -r .code)"
 ```
 
 Web: open the URL and enter the password (or use a pairing link).
