@@ -116,6 +116,9 @@ func wantsHTML(r *http.Request) bool {
 // passive requests are made by idle clients (an open tab, a TUI sitting there):
 // they never wake the codespace nor keep it awake.
 func passive(r *http.Request) bool {
+	if r.Method == http.MethodHead && r.URL.Path == "/api/info" {
+		return true
+	}
 	if r.Method != http.MethodGet {
 		return false
 	}
