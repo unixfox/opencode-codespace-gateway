@@ -229,6 +229,13 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !g.mgr.ready() && !g.mgr.status().Waking && !g.mayWake(r) {
+		w.Header().Set("Retry-After", "30")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"_tag": "CodespaceAsleep",
+			"message": "codespace is asleep; reload the page or send a message to wake it"})
+		return
+	}
+
 	end := g.mgr.begin()
 	defer end()
 	if !g.mgr.ready() {
@@ -247,6 +254,29 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	g.proxy.ServeHTTP(w, r)
+}
+
+// reconnectGrace: after the codespace goes away, clients reconnect and
+// refetch their state in a burst; that must not undo the stop.
+const reconnectGrace = 2 * time.Minute
+
+// mayWake decides whether a request shows real intent to use opencode:
+//   - page loads and any mutation (send a prompt, create a session...) do;
+//   - background GETs from the web UI (cookie auth) never do: an open tab
+//     refetches state whenever its event stream reconnects;
+//   - CLI GETs (Basic auth: session list, TUI start) do, except right after a
+//     disconnect, when an idle TUI is just reconnecting.
+func (g *gateway) mayWake(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return true
+	}
+	if wantsHTML(r) {
+		return true
+	}
+	if _, _, ok := r.BasicAuth(); !ok {
+		return false
+	}
+	return time.Since(g.hub.lastDisconnect()) > reconnectGrace
 }
 
 // servePassiveAsleep answers idle-client traffic while the codespace sleeps.

@@ -35,6 +35,13 @@ type hub struct {
 	sess    *yamux.Session
 	changed chan struct{} // closed and replaced whenever sess changes
 	onSwap  func()
+	lostAt  time.Time // when the last session ended
+}
+
+func (h *hub) lastDisconnect() time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.lostAt
 }
 
 func newHub(key string) *hub { return &hub{key: key, changed: make(chan struct{})} }
@@ -99,6 +106,7 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	<-sess.CloseChan()
 	slog.Info("codespace agent disconnected", "codespace", r.Header.Get("X-Ocgw-Codespace"))
 	h.mu.Lock()
+	h.lostAt = time.Now()
 	if h.sess == sess {
 		h.sess = nil
 		close(h.changed)
